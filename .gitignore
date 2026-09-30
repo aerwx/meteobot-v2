@@ -1,0 +1,40 @@
+# ─── Dépendances ─────────────────────────────
+node_modules/
+
+# ─── Secrets / variables d'environnement ─────
+# On ignore tous les .env… sauf le modèle .env.example
+.env
+.env.*
+!.env.example
+
+# Clés, certificats et fichiers d'identifiants
+*.pem
+*.key
+*.p12
+credentials*.json
+service-account*.json
+
+# ─── Logs ────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ─── Fichiers shell / système ────────────────
+.bash_logout
+.bash_history
+.bashrc
+.profile
+.DS_Store
+Thumbs.db
+
+# ─── Éditeurs ────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ─── Divers ──────────────────────────────────
+*.tmp
+.cache/
