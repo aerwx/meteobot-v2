@@ -51,7 +51,7 @@ meteobot-v2/
 ├── logger.js             # Écriture des logs dans un dossier logs
 ├── map_helper.js         # Génération de la carte météo
 ├── meteo_helper.js       # Récupération des données météo
-├── logo meteobot.png
+├── logo.png
 ├── package.json
 └── package-lock.json
 ```
