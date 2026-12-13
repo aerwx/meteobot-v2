@@ -66,7 +66,7 @@ Le bot doit rester allumé pour envoyer le message chaque jour. Il vous faut don
 
 | Option | Exemples | Remarque |
 |---|---|---|
-| **VPS / serveur loué** | OVH, IONOS, Scaleway, Oracle Cloud (offre gratuite)… | Le plus fiable, allumé 24h/24 |
+| **VPS** | OVH, IONOS, Scaleway, Oracle Cloud (offre gratuite)… | Le plus fiable, allumé 24h/24 |
 | **Machine à la maison** | Raspberry Pi, vieux PC | Gratuit, mais doit rester allumé et connecté 24H/24 |
 | **Votre PC** | — | Pratique SEULEMENT pour tester, mais le bot s'arrête quand le PC s'éteint |
 
