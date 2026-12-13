@@ -13,7 +13,7 @@
 
 ## 📑 Sommaire
 
-1. [Fonctionnalités](#-fonctionnalités)
+1. [Fonctionnalités](#️-fonctionnalités)
 2. [Structure du projet](#-structure-du-projet)
 3. [Prérequis](#-prérequis)
 4. [Installation pas à pas](#-installation-pas-à-pas)
