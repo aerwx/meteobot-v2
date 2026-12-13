@@ -1,5 +1,5 @@
 <p align="center">
-<img src="logo meteobot.png" alt="Logo MeteoBot" width="160">
+<img src="logo.png" alt="Logo MeteoBot" width="160">
 </p>
 
 <h1 align="center">☀️ MeteoBot v2</h1>
