@@ -28,7 +28,7 @@
 
 ---
 
-## ✨ Fonctionnalités
+## ⚙️ **Fonctionnalités
 
 - **Message automatique quotidien** : le bot envoie la météo dans un salon Discord à l'heure configurée (ex. tous les matins à 7h30).
 - **Message personnalisé par IA** : Gemini rédige un petit texte adapté au temps du jour (conseil parapluie, crème solaire, grosse doudoune…).
