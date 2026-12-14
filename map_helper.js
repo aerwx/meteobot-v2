@@ -9,8 +9,8 @@ const layers = require('./map/layers');
 const { drawSky } = require('./map/clouds');
 const logger = require('./logger');
 
-const DOT_R   = 4;  // rayon du point de chaque ville
-const LABEL_H = 22; // hauteur des étiquettes
+const DOT_R   = 4;  
+const LABEL_H = 22; 
 
 // Couleur selon température
 const TEMP_SCALE = [
@@ -44,7 +44,7 @@ function placeLabel(x, y, w, h, taken) {
 }
 
 // Villes
-// Calcule les positions des étiquettes (sans dessiner)
+// Calcule les positions des étiquettes
 function layoutCities(ctx, tempsData) {
     const cities = tempsData
         .filter(t => t.lat != null && t.lon != null)
