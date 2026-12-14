@@ -25,9 +25,4 @@ Thumbs.db
 *.tmp
 .cache/
 .logs/
-
-# Villes suivies (liste perso) : le dépôt public fournit cities.example.json
 cities.json
-
-# Visuels pour le portfolio (copies locales, non publiées)
-docs/portfolio/
