@@ -1,12 +1,38 @@
+<h1 align="center">
+  <img src="logo.png" alt="" width="64" align="center"> MeteoBot v2
+</h1>
+
 <p align="center">
-  <img src="logo.png" alt="MeteoBot" width="160">
+  Bot Discord qui publie chaque matin un bulletin météo, avec une <b>carte de France générée de A à Z</b><br>
+  et un résumé rédigé par IA (Gemini).
 </p>
 
-<h1 align="center">MeteoBot v2</h1>
+<p align="center">
+  <img alt="Node.js ≥ 18" src="https://img.shields.io/badge/Node.js-%E2%89%A518-339933?logo=node.js&logoColor=white">
+  <img alt="discord.js v14" src="https://img.shields.io/badge/discord.js-v14-5865F2?logo=discord&logoColor=white">
+  <img alt="node-canvas" src="https://img.shields.io/badge/rendu-node--canvas-f7b916">
+  <img alt="Open-Meteo" src="https://img.shields.io/badge/donn%C3%A9es-Open--Meteo-1e88e5">
+  <img alt="Gemini" src="https://img.shields.io/badge/IA-Gemini-8e75b2">
+  <img alt="Tests : node --test" src="https://img.shields.io/badge/tests-node%20--test-2ea44f">
+  <img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-blue">
+</p>
 
 <p align="center">
-  Bot Discord qui publie chaque jour la météo à l'heure de votre choix,<br>
-  avec un message personnalisé rédigé par Gemini.
+  <img src="docs/screenshots/banniere.png" alt="MeteoBot v2 : carte météo de France générée par le bot, avec les températures des villes suivies" width="820">
+</p>
+
+---
+
+## 📸 Aperçu
+
+<p align="center">
+  <img src="docs/screenshots/bulletin.png" alt="Bulletin publié par MeteoBot : synthèse rédigée par Gemini, conseils du jour, températures des villes suivies et carte météo générée" width="620">
+  <br><em>Exemple de bulletin : synthèse et conseils rédigés par Gemini, températures des villes suivies, carte générée par le bot</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/construction-carte.png" alt="Les quatre étapes de construction de la carte : fond géographique, ciel, vent, villes" width="900">
+  <br><em>La carte est dessinée couche par couche avec node-canvas, à partir de données ouvertes : aucune image n'est téléchargée</em>
 </p>
 
 ---
@@ -14,27 +40,70 @@
 ## 📑 Sommaire
 
 1. [Fonctionnalités](#️-fonctionnalités)
-2. [Structure du projet](#-structure-du-projet)
-3. [Prérequis](#-prérequis)
-4. [Installation pas à pas](#-installation-pas-à-pas)
-5. [Configuration du `.env`](#️-configuration-du-env)
-6. [Lancer le bot](#️-lancer-le-bot)
-7. [Envoi automatique à heure fixe](#-envoi-automatique-à-heure-fixe)
-8. [Message personnalisé par Gemini](#-message-personnalisé-par-gemini)
-9. [Commande `/meteo`](#-commande-meteo)
-10. [Personnaliser le nom et l'apparence du bot](#-personnaliser-le-nom-et-lapparence-du-bot)
-11. [Mettre à jour le bot](#-mettre-à-jour-le-bot)
-12. [Dépannage](#-dépannage)
+2. [Comment la carte est générée](#️-comment-la-carte-est-générée)
+3. [Architecture](#-architecture)
+4. [Structure du projet](#-structure-du-projet)
+5. [Installation](#-installation)
+6. [Configuration](#️-configuration)
+7. [Lancer le bot](#️-lancer-le-bot)
+8. [Tests](#-tests)
+9. [Personnalisation](#-personnalisation)
+10. [Dépannage](#️-dépannage)
+11. [Données et crédits](#-données-et-crédits)
+12. [Licence](#-licence)
 
 ---
 
 ## ⚙️ Fonctionnalités
 
-- **Message automatique quotidien** : le bot envoie la météo dans un salon Discord à l'heure configurée (ex. tous les matins à 7h30).
-- **Message personnalisé par IA** : Gemini rédige un petit texte adapté au temps du jour (conseil parapluie, crème solaire, grosse doudoune…).
-- **Commande `/meteo`** : obtenir la météo à la demande, à tout moment.
-- **Carte météo** : génération d'une carte via `map_helper.js`.
-- **Logs** : chaque journée est enregistrée dans `logs/bot-AAAA-MM-JJ.log`.
+- **Bulletin automatique quotidien** à 7h45 (heure de Paris) dans le salon de votre choix, planifié avec `node-cron`.
+- **Commande `/meteo`** pour obtenir le bulletin à tout moment, avec un délai de 60 s par utilisateur et un bulletin gardé en cache 15 min (anti-abus).
+- **Carte météo générée** : nuages, éclaircies, pluie, rafales et température de chaque ville, dessinés par le bot (voir ci-dessous).
+- **Synthèse rédigée par Gemini** sur un ton de bulletin météo, suivie de trois conseils adaptés (parapluie, verglas, chaleur…).
+- **Alertes** : canicule, forte chaleur, gel, froid extrême, pluie forte, neige et orage sont détectés et mis en avant.
+- **Robustesse** :
+  - réessais automatiques avec backoff exponentiel sur les erreurs réseau temporaires (429, 5xx, timeout) ;
+  - timeout et repli sur plusieurs modèles Gemini, puis message de secours calculé à partir des données réelles ;
+  - carte simplifiée si la grille météo est indisponible ;
+  - cache mémoire + disque d'une heure pour rester très en dessous des quotas gratuits.
+- **Sécurité** : secrets dans `.env` (jamais versionné), validation de la liste des villes, intent Discord minimal (`Guilds` uniquement), aucune mention possible dans les messages, et le bot quitte tout serveur autre que celui configuré, y compris ceux rejoints pendant qu'il était éteint.
+- **Logs** quotidiens dans `logs/bot-AAAA-MM-JJ.log`, conservés 7 jours.
+
+---
+
+## 🗺️ Comment la carte est générée
+
+Toute la carte est calculée par le bot avec [node-canvas](https://github.com/Automattic/node-canvas), à partir de données ouvertes :
+
+| Étape | Technique | Fichier |
+|---|---|---|
+| **Projection** | Équirectangulaire corrigée par cos(latitude) : (lat, lon) ↔ pixels | `map/projection.js` |
+| **Fond géographique** | Côtes Natural Earth 1:10m et départements IGN, découpés et simplifiés une fois pour toutes dans `data/basemap.json` | `scripts/build-basemap.js`, `map/layers.js` |
+| **Prévisions** | Grille de ~300 points Open-Meteo (pas de 0,75°) récupérée en 3 requêtes groupées, puis interpolée de façon bilinéaire en chaque pixel | `map/weather_grid.js` |
+| **Ciel** | Bruit fractal (fBm) anisotrope : la surface nuageuse est proportionnelle à la couverture prévue, la teinte dépend des nuages bas ; voile de nuages hauts et rideaux de pluie striés | `map/clouds.js` |
+| **Vent** | Flèches orientées selon la direction du vent, valeur des rafales, isoligne des zones ≥ 50 km/h tracée par *marching squares* | `map/layers.js`, `map/clouds.js` |
+| **Villes** | Étiquettes « Ville \| température » colorées, placées parmi 8 positions candidates pour éviter tout chevauchement | `map_helper.js` |
+
+La carte affiche la prévision de 14h. Son rendu prend environ 1 seconde ; la grille de prévisions est gardée en cache 1 h et le bulletin complet 15 min, ce qui évite de recalculer à chaque `/meteo`.
+
+---
+
+## 🧩 Architecture
+
+```mermaid
+flowchart LR
+    CRON["node-cron<br>7h45"] --> SEND["bulletin.js<br>cache 15 min"]
+    CMD["Commande /meteo<br>délai 60 s"] --> SEND
+    SEND --> TEMPS["Températures des villes<br>meteo_helper.js"]
+    TEMPS --> OM[(Open-Meteo)]
+    SEND --> GEM["Synthèse + conseils<br>gemini_helper.js"]
+    GEM --> GAPI[(Gemini API)]
+    SEND --> MAP["Carte<br>map_helper.js + map/"]
+    MAP --> GRID["Grille ~300 points<br>+ cache 1h"]
+    GRID --> OM
+    MAP --> BASE[("data/basemap.json")]
+    SEND --> DISCORD["Message + carte<br>dans le salon"]
+```
 
 ---
 
@@ -42,242 +111,174 @@
 
 ```
 meteobot-v2/
-├── commands/
-│   └── meteo.js          # Commande slash /meteo
-├── logs/                 # Fichiers de logs
-├── .env.example          # Modèle de configuration à copier
-├── gemini_helper.js      # Génération du message personnalisé avec Gemini
-├── index.js              # Point d'entrée : connexion Discord + planification
-├── logger.js             # Écriture des logs dans un dossier logs
-├── map_helper.js         # Génération de la carte météo
-├── meteo_helper.js       # Récupération des données météo
-├── logo.png
-├── package.json
-└── package-lock.json
+├── index.js               # Point d'entrée : connexion Discord, planification, envoi du bulletin
+├── bulletin.js            # Bulletin (texte + carte), cache 15 min et anti-doublon
+├── commands/meteo.js      # Commande slash /meteo (délai par utilisateur)
+├── meteo_helper.js        # Températures (Open-Meteo), alertes, crédits de la carte
+├── gemini_helper.js       # Synthèse et conseils rédigés par Gemini (+ message de secours)
+├── http_retry.js          # Requêtes HTTP avec réessais (429 / 5xx / timeout)
+├── logger.js              # Logs console + fichier du jour
+├── map_helper.js          # Assemblage de la carte et étiquettes des villes
+├── map/
+│   ├── projection.js      # Zone affichée, conversion lat/lon ↔ pixels
+│   ├── weather_grid.js    # Grille de prévisions Open-Meteo + cache
+│   ├── clouds.js          # Ciel : soleil, nuages, pluie, isolignes
+│   └── layers.js          # Fond géographique, départements, flèches de vent
+├── data/
+│   ├── basemap.json       # Fond de carte précalculé
+│   └── sources/departements.geojson
+├── scripts/build-basemap.js   # Regénère data/basemap.json (npm run build:basemap)
+├── tests/                 # Tests unitaires (npm test)
+├── cities.example.json    # Villes suivies par défaut (à copier en cities.json)
+├── .env.example           # Modèle de configuration
+├── docs/screenshots/      # Captures du README
+└── LICENSE
 ```
 
 ---
 
-## 🧰 Prérequis
+## 🚀 Installation
 
-### Une machine Linux qui tourne en continu
+### Prérequis
 
-Le bot doit rester allumé pour envoyer le message chaque jour. Il vous faut donc une machine Linux accessible en **ligne de commande (CLI)** :
+- Une machine qui reste allumée : un VPS (OVH, Scaleway, Oracle Cloud gratuit…), un Raspberry Pi ou un vieux PC. Le bot est testé sous Ubuntu 22.04+ et Debian 12+ ; 1 cœur et 1 Go de RAM suffisent.
+- **Node.js 18 ou plus récent** et **git**.
+- Un serveur Discord sur lequel vous avez la permission *Gérer le serveur*.
+- Une clé API Gemini gratuite ([Google AI Studio](https://aistudio.google.com/app/apikey)).
 
-| Option | Exemples | Remarque |
-|---|---|---|
-| **VPS** | OVH, IONOS, Scaleway, Oracle Cloud (offre gratuite)… | Le plus fiable, allumé 24h/24 |
-| **Machine à la maison** | Raspberry Pi, vieux PC | Gratuit, mais doit rester allumé et connecté 24H/24 |
-| **Votre PC** | — | Pratique SEULEMENT pour tester, mais le bot s'arrête quand le PC s'éteint |
-
-**Systèmes testés / conseillés :** Ubuntu 22.04 ou plus récent, Debian 12 ou plus récent.
-Une petite machine suffit largement (1 cœur, 1 Go de RAM minimum).
-
-### Logiciels (installés à l'étape 1)
-
-- **git**
-- **Node.js 18 ou plus récent** (version LTS conseillée)
-- **npm** (installé avec Node.js)
-
-### Comptes et clés
-
-- Un **compte Discord** et un serveur Discord sur lequel vous avez les droits d'administration (ou la permission *Gérer le serveur*)
-- Une **application Discord** (bot) créée sur le [Discord Developer Portal](https://discord.com/developers/applications) — voir l'étape 2
-- Une **clé API Gemini** (gratuite) sur [Google AI Studio](https://aistudio.google.com/app/apikey) — voir l'étape 3
-- Un **compte GitHub**
-
----
-
-## 🚀 Installation pas à pas
-
-### Étape 1 — Préparer le serveur
-
-Connectez-vous au serveur, puis mettez-le à jour et installez git et curl :
+### 1. Installer Node.js et git
 
 ```bash
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y git curl
-```
-
-Installez Node.js (version LTS) via le dépôt officiel NodeSource :
-
-```bash
+sudo apt update && sudo apt install -y git curl
 curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
 sudo apt install -y nodejs
-```
-
-Vérifiez les versions :
-
-```bash
-node -v    # doit afficher v18 ou plus
-npm -v
+node -v   # v18 ou plus
 ```
 
 > ⚠️ Évitez `sudo apt install nodejs` seul : la version fournie par Debian/Ubuntu est souvent trop ancienne.
 
-### Étape 2 — Créer le bot Discord
+### 2. Créer le bot Discord
 
-1. Allez sur le [Discord Developer Portal](https://discord.com/developers/applications) → **New Application**, donnez-lui un nom (voir [Personnaliser le nom](#-personnaliser-le-nom-et-lapparence-du-bot)).
-2. Onglet **General Information** → copiez l'**Application ID** : c'est votre `CLIENT_ID`.
-3. Onglet **Bot** → **Reset Token** → copiez le token : c'est votre `DISCORD_TOKEN`.
-   > 🔒 Ce token donne le contrôle total du bot. Ne le partagez jamais et ne le publiez nulle part.
-4. Onglet **OAuth2 → URL Generator** :
-   - dans **Scopes**, cochez `bot` et `applications.commands` ;
-   - dans **Bot Permissions**, cochez *View Channels*, *Send Messages*, *Embed Links* et *Attach Files* ;
-   - copiez l'URL générée en bas, ouvrez-la dans votre navigateur et ajoutez le bot à votre serveur.
+1. Sur le [Discord Developer Portal](https://discord.com/developers/applications) : **New Application**.
+2. **General Information** : copiez l'**Application ID** (`CLIENT_ID`).
+3. **Bot** → **Reset Token** : copiez le token (`DISCORD_TOKEN`).
+   > 🔒 Ce token donne le contrôle total du bot : ne le partagez jamais.
+4. **OAuth2 → URL Generator** :
+   - scopes `bot` et `applications.commands` ;
+   - permissions *View Channels*, *Send Messages*, *Embed Links* et *Attach Files* ;
+   - ouvrez l'URL générée pour inviter le bot sur votre serveur.
 
-### Étape 3 — Obtenir une clé Gemini
+### 3. Récupérer les identifiants Discord
 
-1. Allez sur [Google AI Studio](https://aistudio.google.com/app/apikey) et connectez-vous avec un compte Google.
-2. Cliquez sur **Create API key** et copiez la clé : c'est votre `GEMINI_API_KEY`.
+Activez **Paramètres utilisateur → Avancés → Mode développeur**, puis faites un clic droit :
+- sur le serveur → **Copier l'identifiant du serveur** (`GUILD_ID`) ;
+- sur le salon de publication → **Copier l'identifiant du salon** (`CHANNEL_ID`).
 
-### Étape 4 — Récupérer les identifiants du serveur et du salon
-
-1. Dans Discord : **Paramètres utilisateur → Avancés → Mode développeur** (à activer).
-2. Clic droit sur le serveur → **Copier l'identifiant du serveur** → `GUILD_ID`.
-3. Clic droit sur le salon où la météo doit être publiée → **Copier l'identifiant du salon** → `CHANNEL_ID`.
-
-### Étape 5 — Cloner le projet
-
-Clonez et installez les dépendances :
+### 4. Cloner et installer
 
 ```bash
-git clone git@github.com:aerwx/meteobot-v2.git
+git clone https://github.com/aerwx/meteobot-v2.git
 cd meteobot-v2
 npm install
 ```
 
-### Étape 6 — Configurer
+---
+
+## ⚙️ Configuration
+
+### Le fichier `.env`
 
 ```bash
 cp .env.example .env
 nano .env
 ```
 
-Remplissez les valeurs (voir la section suivante), puis enregistrez avec **Ctrl + O**, **Entrée**, et quittez avec **Ctrl + X**.
-
----
-
-## ⚙️ Configuration du `.env`
-
-Le fichier `.env.example` sert de modèle : il liste toutes les variables attendues par le bot. Copiez-le en `.env` et remplacez les valeurs d'exemple par les vôtres.
-
 | Variable | Rôle | Où la trouver |
 |---|---|---|
-| `DISCORD_TOKEN` | Token de connexion du bot | Developer Portal → Bot (étape 2) |
-| `CLIENT_ID` | ID de l'application Discord | Developer Portal → General Information (étape 2) |
-| `GUILD_ID` | ID de votre serveur Discord | Clic droit sur le serveur (étape 4) |
-| `CHANNEL_ID` | Salon où la météo est publiée | Clic droit sur le salon (étape 4) |
-| `GEMINI_API_KEY` | Clé pour générer le message | Google AI Studio (étape 3) |
-| `SEND_TIME` | Heure d'envoi quotidien, format `HH:MM` (24h) | Au choix, ex. `07:30` |
-| `TIMEZONE` | Fuseau horaire de l'heure d'envoi | Ex. `Europe/Paris` |
+| `DISCORD_TOKEN` | Token de connexion du bot | Developer Portal → Bot |
+| `CLIENT_ID` | ID de l'application Discord | Developer Portal → General Information |
+| `GUILD_ID` | ID de votre serveur | Clic droit sur le serveur |
+| `CHANNEL_ID` | Salon où le bulletin est publié | Clic droit sur le salon |
+| `GEMINI_API_KEY` | Clé de l'API Gemini | Google AI Studio |
 
-> Si les noms de votre `.env.example` diffèrent, c'est lui qui fait foi.
+🔒 `.env` est ignoré par git et doit rester sur votre machine. Rendez-le lisible par vous seul, surtout sur une machine partagée :
 
-🔒 Le fichier `.env` est ignoré par git : il reste uniquement sur votre machine. Ne l'envoyez jamais sur GitHub, Discord ou ailleurs. Si un token a fuité, régénérez-le immédiatement.
+```bash
+chmod 600 .env
+```
+
+Si un token a fuité, régénérez-le immédiatement.
+
+### Les villes suivies
+
+Sans configuration, le bot suit les villes de `cities.example.json` (Paris, Lille, Strasbourg, Brest, Bordeaux, Lyon, Marseille). Pour choisir les vôtres :
+
+```bash
+cp cities.example.json cities.json
+```
+
+Ajoutez ou retirez ensuite des entrées `{ "name": "Ville", "lat": 48.85, "lon": 2.35 }`. Les coordonnées se trouvent sur OpenStreetMap ou Google Maps. `cities.json` n'est pas versionné : votre liste reste privée.
 
 ---
 
 ## ▶️ Lancer le bot
 
-### Premier test
-
 ```bash
-node index.js
+npm start
 ```
 
-(ou `npm start` si le script est défini dans `package.json`)
+Le bot apparaît **en ligne** dans Discord : tapez `/meteo` pour vérifier qu'il répond.
 
-Si tout va bien, le bot apparaît **en ligne** dans Discord. Tapez `/meteo` pour vérifier qu'il répond, puis arrêtez-le avec **Ctrl + C**.
-
-### Le laisser tourner en permanence avec pm2
-
-Avec `node index.js`, le bot s'arrête dès que vous fermez le terminal. **pm2** le garde allumé en arrière-plan et le relance automatiquement en cas de plantage ou de redémarrage du serveur :
+Pour qu'il tourne en permanence et redémarre tout seul, utilisez **pm2** :
 
 ```bash
 sudo npm install -g pm2
 pm2 start index.js --name meteobot
 pm2 save
-pm2 startup        # copier-coller la commande affichée pour le lancement au démarrage
+pm2 startup   # puis copiez-collez la commande affichée
 ```
-
-Commandes utiles :
 
 | Commande | Effet |
 |---|---|
 | `pm2 status` | Voir si le bot tourne |
 | `pm2 logs meteobot` | Afficher les logs en direct |
-| `pm2 restart meteobot` | Redémarrer (après une modif du `.env` par exemple) |
+| `pm2 restart meteobot` | Redémarrer (après une modification) |
 | `pm2 stop meteobot` | Arrêter le bot |
 
 ---
 
-## ⏰ Envoi automatique à heure fixe
-
-Au démarrage, `index.js` lit `SEND_TIME` et `TIMEZONE` puis programme l'envoi quotidien. Par défaut l'heure d'envoi est à 7h45 le matin.
-Chaque jour à cette heure, le bot :
-
-1. récupère la météo du jour via `meteo_helper.js` ;
-2. génère la carte via `map_helper.js` ;
-3. envoie ces données à Gemini (`gemini_helper.js`) qui rédige un message adapté ;
-4. publie le tout dans le salon `CHANNEL_ID` ;
-5. écrit le résultat dans le fichier de log du jour.
-
-Pour changer l'heure d'envoi, ouvrez `index.js` et cherchez la ligne :
-
-`cron.schedule('45 7 * * *', () => {`
-
-Les deux premiers nombres entre apostrophes sont **la minute puis l'heure** (format 24h).
-Par exemple, pour un envoi à 9h00 :
-
-`cron.schedule('0 9 * * *', () => {`
-
-Pour 18h30 : `cron.schedule('30 18 * * *', () => {`
-
-Enregistrez, puis **redémarrez le bot** (`pm2 restart meteobot`).
-
-> ⚠️ L'heure utilisée est celle du serveur. Vérifiez son fuseau horaire avec `timedatectl`
-> (pour le passer en heure française : `sudo timedatectl set-timezone Europe/Paris`).
-
----
-
-## 🤖 Message personnalisé par Gemini
-
-Gemini reçoit les données météo (température, pluie, vent, ciel…) et produit un message court et naturel. Par exemple :
-
-> ☔ Journée grise à Paris avec 14°C et des averses l'après-midi. Prends un parapluie et une veste, le vent va souffler un peu !
-
-Pour changer le ton (plus drôle, plus sérieux, avec plus d'emojis…), modifiez le prompt dans `gemini_helper.js`.
-
-Si Gemini ne répond pas (quota, erreur réseau), vérifiez les logs : l'erreur y est enregistrée.
-
----
-
-## 💬 Commande `/meteo`
-
-Tapez `/meteo` dans un salon où le bot est présent pour recevoir la météo actuelle immédiatement, sans attendre l'envoi programmé.
-
----
-
-## 🎨 Personnaliser le nom et l'apparence du bot
-
-Le bot **n'est pas obligé de s'appeler MeteoBot**. Vous pouvez lui donner le nom et l'image que vous voulez, sans toucher au fonctionnement.
-
-**Nom et avatar affichés dans Discord**
-- Sur le [Developer Portal](https://discord.com/developers/applications), onglet **Bot** : changez le **Username** et l'**icône**.
-- Pour un nom différent sur un seul serveur : clic droit sur le bot dans la liste des membres → **Changer le pseudo**.
-
-**Nom utilisé dans les messages**
-Si le nom « MeteoBot » apparaît dans les messages envoyés (titre, pied de page…), cherchez-le dans le code pour le remplacer :
+## ✅ Tests
 
 ```bash
-grep -rn -i "meteobot" --exclude-dir=node_modules .
+npm test
 ```
 
-**Autres noms (facultatif)**
-- Le nom du processus pm2 : `pm2 start index.js --name le-nom-de-votre-choix`
-- Le logo du README : remplacez `logo meteobot.png` (et le nom du fichier dans le README)
-- Le dossier du projet sur votre PC/serveur : vous pouvez le renommer librement
+Les tests utilisent le lanceur intégré à Node.js (`node --test`) : aucune dépendance supplémentaire, aucun appel réseau, aucune clé nécessaire (Open-Meteo, Gemini et le dessin de la carte sont simulés). Ils couvrent :
+
+- la projection géographique (aller-retour lat/lon ↔ pixels) ;
+- la détection des alertes et la validation de `cities.json` ;
+- les réessais HTTP (erreurs temporaires réessayées, erreurs définitives non) ;
+- le cache du bulletin, la génération unique pour des appels simultanés et le délai de `/meteo`.
+
+---
+
+## 🎨 Personnalisation
+
+**Heure d'envoi** : dans `index.js`, modifiez la ligne suivante, puis redémarrez le bot.
+
+```js
+const SEND_HOUR = 7, SEND_MINUTE = 45;
+```
+
+L'heure est celle de Paris (`timezone: 'Europe/Paris'`), quel que soit le fuseau du serveur.
+
+**Ton du message** : modifiez `SYSTEM_PROMPT` et `USER_PROMPT_TEMPLATE` dans `gemini_helper.js`.
+
+**Seuils d'alerte** : modifiez `ALERT_THRESHOLDS` dans `meteo_helper.js`.
+
+**Nom et avatar du bot** : changez-les dans l'onglet **Bot** du Developer Portal. Pour un pseudo propre à un serveur, faites un clic droit sur le bot → **Changer le pseudo**.
+
+**Fond de carte** : pour changer la zone affichée (`BOUNDS` dans `map/projection.js`), régénérez le fond avec `npm run build:basemap`.
 
 ---
 
@@ -285,9 +286,24 @@ grep -rn -i "meteobot" --exclude-dir=node_modules .
 
 | Problème | À vérifier |
 |---|---|
-| Le bot reste **hors ligne** | `DISCORD_TOKEN` correct ? Le bot tourne-t-il (`pm2 status`) ? Regardez `pm2 logs meteobot` |
-| `/meteo` **n'apparaît pas** | Le bot a-t-il été invité avec le scope `applications.commands` ? `GUILD_ID` correct ? Redémarrez le bot et relancez Discord |
-| **Aucun message** à l'heure prévue | `CHANNEL_ID` correct ? Le bot a-t-il les permissions dans ce salon ? `SEND_TIME` au format `HH:MM` ? `TIMEZONE` correct ? |
-| Le message arrive **à la mauvaise heure** | Vérifiez `TIMEZONE` et l'heure du serveur avec `timedatectl` |
-| Erreur **Gemini** | Clé valide ? Quota gratuit dépassé ? L'erreur exacte est dans `logs/` |
-| `node: command not found` ou version trop ancienne | Refaites l'installation de Node.js de l'étape 1 |
+| Le bot reste **hors ligne** | `DISCORD_TOKEN` correct ? Le bot tourne-t-il (`pm2 status`) ? Voir `pm2 logs meteobot` |
+| `Missing Access` au démarrage | Le bot n'est pas sur le serveur `GUILD_ID` : ouvrez le lien d'invitation affiché dans les logs |
+| `/meteo` **n'apparaît pas** | Bot invité avec le scope `applications.commands` ? `GUILD_ID` correct ? Redémarrez le bot puis Discord |
+| **Aucun message** à l'heure prévue | `CHANNEL_ID` correct ? Permissions du bot dans le salon ? Le bot tournait-il à cette heure ? |
+| Message de secours au lieu du texte Gemini | Clé valide ? Quota atteint ou modèle surchargé ? Le détail est dans les logs |
+| Bulletin sans carte | Erreur réseau vers Open-Meteo : le détail est dans les logs, le bot réessaie automatiquement |
+
+---
+
+## 📄 Données et crédits
+
+- Données météo : [Open-Meteo.com](https://open-meteo.com/), licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Fond de carte : [Natural Earth](https://www.naturalearthdata.com/), domaine public.
+- Limites des départements : [france-geojson](https://github.com/gregoiredavid/france-geojson) de Grégoire David, d'après IGN ADMIN EXPRESS ([Licence Ouverte Etalab](https://www.etalab.gouv.fr/licence-ouverte-open-licence/)).
+- Synthèse rédigée par [Gemini](https://ai.google.dev/) (Google).
+
+---
+
+## 📜 Licence
+
+Code distribué sous licence [MIT](LICENSE).
