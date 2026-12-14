@@ -1,0 +1,9 @@
+[
+    { "name": "Paris",      "lat": 48.8566, "lon":  2.3522 },
+    { "name": "Lille",      "lat": 50.6292, "lon":  3.0573 },
+    { "name": "Strasbourg", "lat": 48.5734, "lon":  7.7521 },
+    { "name": "Brest",      "lat": 48.3904, "lon": -4.4861 },
+    { "name": "Bordeaux",   "lat": 44.8378, "lon": -0.5792 },
+    { "name": "Lyon",       "lat": 45.7640, "lon":  4.8357 },
+    { "name": "Marseille",  "lat": 43.2965, "lon":  5.3698 }
+]

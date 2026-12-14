@@ -1,19 +1,37 @@
 // meteo_helper.js
-// Tout ce qui concerne la récupération des données météo (Open-Meteo) et la carte.
+// Données météo (Open-Meteo), détection des alertes et carte du jour.
 
-const axios = require('axios');
+const fs   = require('fs');
+const path = require('path');
+const { getWithRetry } = require('./http_retry');
+const logger = require('./logger');
+const { generateWeatherMap } = require('./map_helper');
 
 // ─── Villes à afficher ───────────────────────────────────────────────────────
-// Ajoute / supprime des villes ici selon tes besoins.
-const CITIES = [
-    { name: 'Saint-Nazaire',    lat: 47.2735, lon: -2.2138 },
-    { name: 'Nantes',           lat: 47.2184, lon: -1.5536 },
-    { name: 'La Roche-sur-Yon', lat: 46.6705, lon: -1.4267 },
-    { name: 'Le Mans',          lat: 48.0061, lon:  0.1996 },
-    { name: 'Paris',            lat: 48.8566, lon:  2.3522 },
-    { name: 'Béziers',          lat: 43.3442, lon:  3.2158 },
-    { name: 'Bourdeilles',      lat: 45.3217, lon:  0.5879 },
-];
+// Liste lue dans cities.json (perso, non versionné) ; à défaut, cities.example.json.
+// Pour suivre vos villes : copiez cities.example.json en cities.json et modifiez-le.
+// Vérifie la forme de la liste (données externes : jamais supposées valides).
+function isValidCityList(list) {
+    return Array.isArray(list) && list.length > 0 && list.every(c =>
+        typeof c?.name === 'string' && c.name.trim() !== ''
+        && Number.isFinite(c.lat) && c.lat >= -90 && c.lat <= 90
+        && Number.isFinite(c.lon) && c.lon >= -180 && c.lon <= 180);
+}
+
+function loadCities() {
+    const own  = path.join(__dirname, 'cities.json');
+    const file = fs.existsSync(own) ? own : path.join(__dirname, 'cities.example.json');
+    let list;
+    try {
+        list = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch (err) {
+        throw new Error(`${path.basename(file)} illisible : ${err.message}`);
+    }
+    if (!isValidCityList(list)) throw new Error(`${path.basename(file)} : attendu [{ "name", "lat", "lon" }, ...]`);
+    return list;
+}
+
+const CITIES = loadCities();
 
 // ─── Traduction des codes météo WMO ─────────────────────────────────────────
 const WEATHER_CODES = {
@@ -77,21 +95,24 @@ function detectAlerts(temps) {
 
 // ─── Récupération des températures ───────────────────────────────────────────
 async function fetchTemperatures() {
-    const results = [];
+    // Une seule requête multi-villes (moins d'appels = moins d'exposition aux 429/503).
+    const url =
+        `https://api.open-meteo.com/v1/forecast` +
+        `?latitude=${CITIES.map(c => c.lat).join(',')}` +
+        `&longitude=${CITIES.map(c => c.lon).join(',')}` +
+        `&current_weather=true` +
+        `&daily=temperature_2m_max,temperature_2m_min,weathercode` +
+        `&forecast_days=1&timezone=Europe%2FParis`;
 
-    for (const city of CITIES) {
-        const url =
-            `https://api.open-meteo.com/v1/forecast` +
-            `?latitude=${city.lat}&longitude=${city.lon}` +
-            `&current_weather=true` +
-            `&daily=temperature_2m_max,temperature_2m_min,weathercode` +
-            `&timezone=Europe%2FParis`;
+    const res  = await getWithRetry(url, { timeout: 10000, label: 'Open-Meteo (villes)' });
+    const data = Array.isArray(res.data) ? res.data : [res.data];
+    if (data.length !== CITIES.length) {
+        throw new Error(`Open-Meteo : ${data.length} réponses pour ${CITIES.length} villes`);
+    }
 
-        const res = await axios.get(url, { timeout: 8000 });
-        const current = res.data.current_weather;
-        const daily   = res.data.daily;
-
-        results.push({
+    return CITIES.map((city, i) => {
+        const { current_weather: current, daily } = data[i];
+        return {
             name:        city.name,
             lat:         city.lat,
             lon:         city.lon,
@@ -100,46 +121,24 @@ async function fetchTemperatures() {
             min:         daily.temperature_2m_min[0],
             weathercode: daily.weathercode[0],
             description: describeWeatherCode(daily.weathercode[0]),
-        });
-    }
-
-    return results;
+        };
+    });
 }
 
-// ─── Récupération de la carte meteo-express ──────────────────────────────────
-// Tente de récupérer la carte du jour depuis meteo-express.fr.
-// Si indisponible, retourne null (pas de carte plutôt qu'une image moche).
-async function fetchWeatherMap() {
-    const today = new Date();
-    const dateStr = today.getFullYear().toString()
-        + String(today.getMonth() + 1).padStart(2, '0')
-        + String(today.getDate()).padStart(2, '0');
+// Crédits de la carte (exigés par les licences), affichés sous l'image dans Discord.
+const MAP_CREDIT = 'Carte générée par le bot · prévision de 14h · données Open-Meteo.com (CC BY 4.0) · fond Natural Earth, IGN';
 
-    // Formats d'URL connus de meteo-express — on essaie les deux
-const urls = [
-    `https://meteo-express.com/wp-content/uploads/${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}aprem.png`,
-    `https://meteo-express.com/wp-content/uploads/${today.getFullYear()}/${String(today.getMonth() + 1).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}matin.png`,
-];
-
-    for (const url of urls) {
-        try {
-            const res = await axios.get(url, {
-                responseType: 'arraybuffer',
-                timeout: 8000,
-                headers: {
-                    'Referer':    'https://www.meteo-express.fr/',
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                },
-            });
-            console.log(`🗺️ Carte récupérée : ${url}`);
-            return Buffer.from(res.data);
-        } catch (err) {
-            console.warn(`⚠️ URL indisponible (${url}) :`, err.message);
-        }
+// ─── Carte du jour ────────────────────────────────────────────────────────────
+// Dessine la carte des villes avec map_helper.js (node-canvas).
+// Retourne null en cas d'échec : le bulletin part alors sans image.
+async function fetchWeatherMap(tempsData = []) {
+    if (tempsData.length === 0) return null;
+    try {
+        return await generateWeatherMap(tempsData);
+    } catch (err) {
+        logger.error(`❌ Échec de la génération de la carte : ${err.message}`);
+        return null;
     }
-
-    console.warn('⚠️ Aucune carte meteo-express disponible aujourd\'hui.');
-    return null;
 }
 
-module.exports = { fetchTemperatures, fetchWeatherMap, describeWeatherCode, detectAlerts };
+module.exports = { fetchTemperatures, fetchWeatherMap, MAP_CREDIT, describeWeatherCode, detectAlerts, isValidCityList };
