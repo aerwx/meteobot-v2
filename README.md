@@ -121,7 +121,7 @@ meteobot-v2/
 
 ### Prérequis
 
-- Une machine qui reste allumée : un VPS (OVH, IONOS, Oracle Cloud, Infomaniak, etc...), un Raspberry Pi ou un vieux PC. Le bot est testé sous Ubuntu 22.04+ et Debian 12+ ; 1 cœur et 1 Go de RAM suffisent.
+- Une machine qui reste allumée : un VPS (OVH, IONOS, Oracle Cloud, Infomaniak, etc...), un Raspberry Pi ou un vieux PC. Le bot est testé sous et Debian 12 en CLI ; 1 cœur et 1 Go de RAM suffisent.
 - **Node.js 18 ou plus récent** et **git**.
 - Un serveur Discord sur lequel vous avez la permission *Gérer le serveur*.
 - Une clé API Gemini gratuite ([Google AI Studio](https://aistudio.google.com/app/apikey)).
