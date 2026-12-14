@@ -1,4 +1,4 @@
-// Message du jour rédigé par Gemini (ton réglable via les deux prompts)
+// Message du jour rédigé par Gemini (Le ton réglable via les deux prompts)
 
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const logger = require('./logger');
