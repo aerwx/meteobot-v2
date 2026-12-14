@@ -41,16 +41,15 @@
 
 1. [Fonctionnalités](#️-fonctionnalités)
 2. [Comment la carte est générée](#️-comment-la-carte-est-générée)
-3. [Architecture](#-architecture)
-4. [Structure du projet](#-structure-du-projet)
-5. [Installation](#-installation)
-6. [Configuration](#️-configuration)
-7. [Lancer le bot](#️-lancer-le-bot)
-8. [Tests](#-tests)
-9. [Personnalisation](#-personnalisation)
-10. [Dépannage](#️-dépannage)
-11. [Données et crédits](#-données-et-crédits)
-12. [Licence](#-licence)
+3. [Structure du projet](#-structure-du-projet)
+4. [Installation](#-installation)
+5. [Configuration](#️-configuration)
+6. [Lancer le bot](#️-lancer-le-bot)
+7. [Tests](#-tests)
+8. [Personnalisation](#-personnalisation)
+9. [Dépannage](#️-dépannage)
+10. [Données et crédits](#-données-et-crédits)
+11. [Licence](#-licence)
 
 ---
 
@@ -85,25 +84,6 @@ Toute la carte est calculée par le bot avec [node-canvas](https://github.com/Au
 | **Villes** | Étiquettes « Ville \| température » colorées, placées parmi 8 positions candidates pour éviter tout chevauchement | `map_helper.js` |
 
 La carte affiche la prévision de 14h. Son rendu prend environ 1 seconde ; la grille de prévisions est gardée en cache 1 h et le bulletin complet 15 min, ce qui évite de recalculer à chaque `/meteo`.
-
----
-
-## 🧩 Architecture
-
-```mermaid
-flowchart LR
-    CRON["node-cron<br>7h45"] --> SEND["bulletin.js<br>cache 15 min"]
-    CMD["Commande /meteo<br>délai 60 s"] --> SEND
-    SEND --> TEMPS["Températures des villes<br>meteo_helper.js"]
-    TEMPS --> OM[(Open-Meteo)]
-    SEND --> GEM["Synthèse + conseils<br>gemini_helper.js"]
-    GEM --> GAPI[(Gemini API)]
-    SEND --> MAP["Carte<br>map_helper.js + map/"]
-    MAP --> GRID["Grille ~300 points<br>+ cache 1h"]
-    GRID --> OM
-    MAP --> BASE[("data/basemap.json")]
-    SEND --> DISCORD["Message + carte<br>dans le salon"]
-```
 
 ---
 
