@@ -2,19 +2,20 @@
 // Pour modifier le comportement de l'IA, modifie SYSTEM_PROMPT et USER_PROMPT_TEMPLATE.
 
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const logger = require('./logger');
 
 // ─── Prompt système ──────────────────────────────────────────────────────────
 const SYSTEM_PROMPT = `
-Tu es MétéoBot, le bot météo d'un serveur Discord francophone.
-Ta personnalité : chaleureux, naturel, un peu taquin, jamais robotique.
+Tu es MétéoBot, un bot qui publie un bulletin météo quotidien sur Discord.
+Ton style : celui d'un présentateur météo — clair, précis, posé, agréable à lire.
 
 Règles absolues :
-- Tu parles UNIQUEMENT en français.
-- Tu n'utilises JAMAIS la même salutation deux fois de suite (varie entre "Bonjour", "Salut", "Coucou", "Hey", "Yo", etc.).
+- Tu parles UNIQUEMENT en français, avec un registre courant et soigné (pas d'argot, pas de familiarités).
+- Pas de salutation ni d'interpellation du public ("Salut", "l'équipe", "les amis"...) : tu entres directement dans le sujet.
 - Tu n'es PAS une IA généraliste : tu parles uniquement de météo.
 - Tu ne listes PAS les températures ville par ville (elles sont affichées séparément après ton message).
 - Tu n'inventes AUCUNE donnée météo : tu te bases uniquement sur les données fournies.
-- Ton message doit sembler écrit par un humain sympa, pas par un robot.
+- Tu restes sobre : au plus un emoji dans l'intro, aucune exagération ni blague.
 `.trim();
 
 // ─── Template du prompt utilisateur ─────────────────────────────────────────
@@ -25,25 +26,17 @@ Voici les données météo du jour pour plusieurs villes françaises :
 
 {{ALERTS}}
 
-Rédige un message Discord en TROIS parties bien distinctes :
+Rédige un message Discord en DEUX parties bien distinctes :
 
-**Partie 1 — Intro météo (2-3 lignes max) :**
-- Commence par une salutation courte et originale, jamais la même.
-- Fais 1 ou 2 observations globales sympa sur la météo du jour (contraste nord/sud, ambiance générale...).
-- Si des alertes sont présentes, mets-les clairement en avant avec un ton adapté.
-- Termine cette partie par une phrase de conclusion + UN emoji final adapté à la météo dominante.
-  Exemples de phrases de fin selon la météo :
-  → Canicule/forte chaleur : "Restez au frais et hydratés ! 🥵"
-  → Nuageux/couvert : "On fait avec, bonne journée quand même ! ☁️"
-  → Pluie : "Sortez couvert·e·s ! ☂️"
-  → Orage : "Restez prudents dehors ! ⚡"
-  → Neige/gel : "Doublez de prudence sur les routes ! 🧊"
-  → Beau temps : "Profitez bien de cette belle journée ! 🌞"
-  La phrase ET l'emoji doivent coller parfaitement à la météo — jamais générique.
+**Partie 1 — Synthèse (2 phrases, 3 au maximum) :**
+- Commence directement par la tendance générale de la journée (ex. : "Journée majoritairement couverte, avec des pluies faibles sur l'Ouest.").
+- Précise les contrastes régionaux utiles (nord/sud, littoral/intérieur) et l'évolution des températures si elle est notable.
+- Si des alertes sont présentes, mentionne-les clairement et factuellement.
+- Termine par UN emoji adapté à la météo dominante (🌞 ☁️ 🌧️ ⚡ 🧊 🥵), sans formule toute faite.
 
 **Partie 2 — Conseils du jour (séparée par une ligne vide) :**
 Écris exactement ce titre : "💡 **Conseils du jour :**" puis saute une ligne et écris 3 conseils, un par ligne, chacun commençant par un emoji adapté.
-Les conseils doivent être précis et utiles — pas génériques.
+Les conseils doivent être précis, utiles et formulés sobrement — pas génériques.
 Exemples selon la météo :
 - Canicule/forte chaleur →
   🥤 Pensez à vous hydrater
@@ -52,7 +45,7 @@ Exemples selon la météo :
 - Pluie légère →
   ☂️ Glissez un parapluie dans votre sac avant de partir
   🚗 Distances de freinage allongées sur route mouillée — gardez vos distances
-  🌿 Bonne journée pour arroser les plantes en pleine terre
+  🧥 Privilégiez une veste imperméable, le ressenti est plus frais
 - Orage →
   ⚡ Évitez les zones dégagées, les arbres isolés et les plans d'eau
   📱 Chargez vos appareils maintenant en cas de coupure de courant
@@ -60,7 +53,7 @@ Exemples selon la météo :
 - Temps couvert →
   📸 Lumière douce idéale pour la photo en extérieur sans ombres dures
   🧥 Prenez une veste légère, le ressenti peut être plus frais que prévu
-  ☕ Parfait pour une sortie musée, cinéma ou journée cosy à la maison
+  ☕ Journée propice aux activités en intérieur
 - Gel/froid →
   🧊 Verglas possible sur les routes — partez plus tôt et conduisez doucement
   🌱 Protégez vos plantes fragiles avec un voile d'hivernage
@@ -86,46 +79,55 @@ async function generateMeteoMessage(tempsData, alerts = []) {
         .replace('{{DATA}}', dataStr)
         .replace('{{ALERTS}}', alertsStr);
 
-    // Modèles à essayer dans l'ordre — gemini-1.5-flash retiré (404)
+    // Modèles à essayer dans l'ordre. Les alias "-latest" suivent automatiquement
+    // les nouvelles versions (les versions figées comme gemini-2.0-flash finissent
+    // retirées et renvoient 404) ; gemini-3.5-flash-lite sert de filet de sécurité.
+    const GEMINI_TIMEOUT_MS = 20000;
     const models = [
-        'gemini-2.0-flash-lite',
-        'gemini-2.0-flash',
+        'gemini-flash-lite-latest',
+        'gemini-flash-latest',
+        'gemini-3.5-flash-lite',
     ];
 
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
     for (const modelName of models) {
         try {
-            const model = genAI.getGenerativeModel({
-                model: modelName,
-                systemInstruction: SYSTEM_PROMPT,
-            });
+            const model = genAI.getGenerativeModel(
+                { model: modelName, systemInstruction: SYSTEM_PROMPT },
+                { timeout: GEMINI_TIMEOUT_MS }, // sans délai max, un modèle surchargé peut bloquer le bulletin
+            );
             const result = await model.generateContent(userPrompt);
-            console.log(`✅ Gemini OK avec le modèle : ${modelName}`);
+            logger.info(`✅ Gemini OK avec le modèle : ${modelName}`);
             return result.response.text().trim();
         } catch (err) {
-            console.warn(`⚠️ Modèle ${modelName} indisponible :`, err.message.split('\n')[0]);
+            logger.warn(`⚠️ Modèle ${modelName} indisponible : ${err.message.split('\n')[0]}`);
         }
     }
 
     // Fallback si tous les modèles échouent (quota dépassé etc.)
-    console.warn('⚠️ Tous les modèles Gemini ont échoué, utilisation du fallback.');
+    logger.warn('⚠️ Tous les modèles Gemini ont échoué, utilisation du message de secours.');
+    // Codes WMO : 51-67 bruine/pluie, 80-82 averses, 95-99 orage.
+    const codes    = tempsData.map(t => t.weathercode);
     const hasHeat  = alerts.some(a => a.includes('chaleur') || a.includes('Canicule'));
-    const hasStorm = alerts.some(a => a.includes('Orage'));
+    const hasStorm = codes.some(c => c >= 95);
     const hasFrost = alerts.some(a => a.includes('Gel') || a.includes('Froid'));
-    const hasRain  = alerts.some(a => a.includes('Pluie') || a.includes('Averses'));
+    const hasRain  = codes.some(c => (c >= 51 && c <= 67) || (c >= 80 && c <= 82));
+    const isCloudy = codes.filter(c => c === 3 || c === 45 || c === 48).length > codes.length / 2;
 
-    let intro = '☀️ Voici la météo du jour pour vos villes ! Profitez bien de cette belle journée ! 🌞';
-    if (hasHeat)  intro = '🌡️ Grosse chaleur aujourd\'hui sur la majorité des villes. Restez au frais et hydratés ! 🥵';
-    if (hasStorm) intro = '⛈️ Attention, orages prévus sur certaines zones. Restez prudents dehors ! ⚡';
-    if (hasFrost) intro = '🧊 Températures glaciales au programme. Doublez de prudence sur les routes ! 🧊';
-    if (hasRain)  intro = '🌧️ La pluie est de la partie aujourd\'hui. Sortez couvert·e·s ! ☂️';
+    let intro = 'Journée globalement ensoleillée sur l\'ensemble des villes suivies. 🌞';
+    if (isCloudy) intro = 'Ciel majoritairement couvert aujourd\'hui sur les villes suivies. ☁️';
+    if (hasHeat)  intro = 'Fortes chaleurs attendues sur une grande partie des villes suivies. 🥵';
+    if (hasStorm) intro = 'Orages prévus sur une partie du territoire : prudence lors des déplacements. ⚡';
+    if (hasFrost) intro = 'Températures très basses au programme, risque de verglas sur les routes. 🧊';
+    if (hasRain)  intro = 'Temps pluvieux sur une partie des villes suivies aujourd\'hui. 🌧️';
 
     let conseils = '\n\n💡 **Conseils du jour :**\n';
     if (hasHeat)  conseils += '🥤 Buvez au moins 1,5L d\'eau dans la journée, même sans avoir soif\n🏠 Évitez de sortir entre 12h et 16h, restez dans les endroits frais\n🐾 Pensez à laisser de l\'eau fraîche pour vos animaux\n';
     else if (hasStorm) conseils += '⚡ Évitez les zones dégagées et les arbres isolés\n📱 Chargez vos appareils en cas de coupure de courant\n🚘 Réduisez votre vitesse et allumez vos feux sur la route\n';
     else if (hasFrost) conseils += '🧊 Verglas possible — partez plus tôt et conduisez doucement\n🌱 Protégez vos plantes fragiles avec un voile d\'hivernage\n🧤 Bonnet, gants et écharpe de rigueur\n';
-    else if (hasRain)  conseils += '☂️ Glissez un parapluie dans votre sac avant de partir\n🚗 Distances de freinage allongées sur route mouillée — gardez vos distances\n🌿 Bonne journée pour les activités en intérieur\n';
+    else if (hasRain)  conseils += '☂️ Glissez un parapluie dans votre sac avant de partir\n🚗 Distances de freinage allongées sur route mouillée — gardez vos distances\n🧥 Privilégiez une veste imperméable, le ressenti est plus frais\n';
+    else if (isCloudy) conseils += '🧥 Prenez une veste légère, le ressenti peut être plus frais que prévu\n📸 Lumière douce idéale pour la photo en extérieur\n☕ Journée propice aux activités en intérieur\n';
     else conseils += '🧴 Pensez à la crème solaire même par temps voilé\n😎 Lunettes de soleil recommandées en voiture\n🧺 Conditions idéales pour une sortie en nature\n';
 
     return intro + conseils;
