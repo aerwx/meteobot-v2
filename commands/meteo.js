@@ -1,9 +1,20 @@
 // commands/meteo.js
-// Commande slash /meteo — utilise les mêmes fonctions que le bulletin automatique.
+// Commande slash /meteo — renvoie le même bulletin que l'envoi automatique.
+// Anti-abus : délai par utilisateur + bulletin en cache (voir bulletin.js).
 
-const { SlashCommandBuilder, AttachmentBuilder } = require('discord.js');
-const { fetchTemperatures, fetchWeatherMap, detectAlerts } = require('../meteo_helper');
-const { generateMeteoMessage } = require('../gemini_helper');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
+const { getBulletin } = require('../bulletin');
+const logger = require('../logger');
+
+const COOLDOWN_MS = 60 * 1000;
+const lastUse = new Map(); // userId → horodatage de la dernière utilisation
+
+// Retourne le nombre de secondes restantes, ou 0 si l'utilisateur peut relancer.
+function cooldownLeft(userId, now = Date.now()) {
+    for (const [id, t] of lastUse) if (now - t >= COOLDOWN_MS) lastUse.delete(id); // purge
+    const last = lastUse.get(userId);
+    return last ? Math.ceil((COOLDOWN_MS - (now - last)) / 1000) : 0;
+}
 
 module.exports = {
     data: new SlashCommandBuilder()
@@ -11,48 +22,24 @@ module.exports = {
         .setDescription('Affiche la météo du jour avec carte et conseils'),
 
     async execute(interaction) {
-        await interaction.deferReply();
-
-        try {
-            // 1. Températures
-            const temps = await fetchTemperatures();
-
-            // 2. Alertes
-            const alerts = detectAlerts(temps);
-
-            // 3. Message Gemini
-            const intro = await generateMeteoMessage(temps, alerts);
-
-            // 4. Formatage — même format que le bulletin automatique
-            const dateStr = new Date().toLocaleDateString('fr-FR', {
-                weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+        const left = cooldownLeft(interaction.user.id);
+        if (left > 0) {
+            await interaction.reply({
+                content: `⏳ Patientez encore ${left} s avant de relancer /meteo.`,
+                flags: MessageFlags.Ephemeral,
             });
+            return;
+        }
+        lastUse.set(interaction.user.id, Date.now());
 
-            const tempsBlock = temps
-                .map(t => `📍 **${t.name}** : ${t.current}°C *(max ${t.max}°C / min ${t.min}°C — ${t.description})*`)
-                .join('\n');
-
-            const content = [
-                `📺 **MÉTÉO DU JOUR – ${dateStr}**`,
-                '',
-                intro,
-                '',
-                tempsBlock,
-            ].join('\n');
-
-            // 5. Carte
-            const mapBuffer = await fetchWeatherMap();
-
-            const messagePayload = { content };
-            if (mapBuffer) {
-                messagePayload.files = [new AttachmentBuilder(mapBuffer, { name: 'carte-meteo.png' })];
-            }
-
-            await interaction.editReply(messagePayload);
-
+        await interaction.deferReply();
+        try {
+            await interaction.editReply(await getBulletin());
         } catch (error) {
-            console.error(error);
+            logger.error(`❌ /meteo : ${error.message}`);
             await interaction.editReply('❌ Impossible de récupérer la météo pour le moment.');
         }
-    }
+    },
+
+    _cooldownLeft: cooldownLeft, // exposé pour les tests
 };

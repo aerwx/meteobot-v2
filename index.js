@@ -1,11 +1,10 @@
 // index.js
 require('dotenv').config();
-const { Client, GatewayIntentBits, Events, AttachmentBuilder, REST, Routes, ActivityType } = require('discord.js');
+const { Client, GatewayIntentBits, Events, REST, Routes, ActivityType, MessageFlags } = require('discord.js');
 const cron   = require('node-cron');
 const logger = require('./logger');
 
-const { fetchTemperatures, fetchWeatherMap, detectAlerts } = require('./meteo_helper');
-const { generateMeteoMessage } = require('./gemini_helper');
+const { getBulletin } = require('./bulletin');
 const meteoCmd = require('./commands/meteo');
 
 const TOKEN      = process.env.DISCORD_TOKEN;
@@ -13,13 +12,9 @@ const CHANNEL_ID = process.env.CHANNEL_ID;
 const GUILD_ID   = process.env.GUILD_ID;
 const CLIENT_ID  = process.env.CLIENT_ID;
 
-const client = new Client({
-    intents: [
-        GatewayIntentBits.Guilds,
-        GatewayIntentBits.GuildMessages,
-        GatewayIntentBits.MessageContent,
-    ],
-});
+// Seul l'intent Guilds est nécessaire : le bot ne lit aucun message
+// (moindre privilège : pas d'intent privilégié MessageContent).
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 const STATUSES = [
     { text: '🌤️ chercher la météo...', type: ActivityType.Playing },
@@ -39,6 +34,20 @@ function rotateStatus() {
     statusIndex++;
 }
 
+// Permissions : View Channels, Send Messages, Embed Links, Attach Files
+const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 32768;
+const INVITE_URL = `https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}`
+    + `&scope=bot+applications.commands&permissions=${INVITE_PERMISSIONS}`;
+
+let guildAccessHelpShown = false;
+function logGuildAccessHelp() {
+    if (guildAccessHelpShown) return;
+    guildAccessHelpShown = true;
+    logger.warn('💡 Le bot n\'a pas accès au serveur GUILD_ID. Invitez-le avec ce lien :');
+    logger.warn(`   ${INVITE_URL}`);
+    logger.warn('   Si le bot est déjà invité, vérifiez que GUILD_ID est bien l\'ID de ce serveur.');
+}
+
 const rest = new REST({ version: '10' }).setToken(TOKEN);
 (async () => {
     try {
@@ -50,6 +59,7 @@ const rest = new REST({ version: '10' }).setToken(TOKEN);
         logger.success('✅ Commandes (/) enregistrées : /meteo');
     } catch (e) {
         logger.error(`❌ Erreur enregistrement commandes : ${e.message}`);
+        if (e.code === 50001) logGuildAccessHelp(); // Missing Access
     }
 })();
 
@@ -64,7 +74,7 @@ client.on(Events.InteractionCreate, async interaction => {
         await command.execute(interaction);
     } catch (error) {
         logger.error(`❌ Erreur commande /${interaction.commandName} : ${error.message}`);
-        const reply = { content: '❌ Une erreur est survenue.', ephemeral: true };
+        const reply = { content: '❌ Une erreur est survenue.', flags: MessageFlags.Ephemeral };
         if (interaction.replied || interaction.deferred) await interaction.followUp(reply);
         else await interaction.reply(reply);
     }
@@ -76,49 +86,13 @@ async function sendMeteo() {
 
     try {
         const channel = await client.channels.fetch(CHANNEL_ID);
-        if (!channel || channel.guild.id !== GUILD_ID) {
+        if (!channel || channel.guild?.id !== GUILD_ID) {
             logger.error('❌ Canal introuvable ou mauvais serveur.');
             return;
         }
 
-        logger.info('🌡️  Récupération des températures...');
-        const temps = await fetchTemperatures();
-        logger.success(`✅ ${temps.length} villes récupérées.`);
-
-        const alerts = detectAlerts(temps);
-        if (alerts.length > 0) {
-            logger.warn(`🚨 ${alerts.length} alerte(s) : ${alerts.join(' | ')}`);
-        } else {
-            logger.info('✅ Aucune alerte météo.');
-        }
-
-        logger.info('✍️  Génération du message avec Gemini...');
-        const intro = await generateMeteoMessage(temps, alerts);
-
-        const dateStr = new Date().toLocaleDateString('fr-FR', {
-            weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
-        });
-
-        const tempsBlock = temps
-            .map(t => `📍 **${t.name}** : ${t.current}°C *(max ${t.max}°C / min ${t.min}°C — ${t.description})*`)
-            .join('\n');
-
-        const content = [
-            `📺 **MÉTÉO DU JOUR – ${dateStr}**`,
-            '',
-            intro,
-            '',
-            tempsBlock,
-        ].join('\n');
-
-        logger.info('🗺️  Récupération de la carte météo...');
-        const mapBuffer = await fetchWeatherMap();
-        if (!mapBuffer) logger.warn('⚠️ Carte indisponible, envoi sans image.');
-
-        const messagePayload = { content };
-        if (mapBuffer) {
-            messagePayload.files = [new AttachmentBuilder(mapBuffer, { name: 'carte-meteo.png' })];
-        }
+        logger.info('🌡️  Génération du bulletin (météo, Gemini, carte)...');
+        const messagePayload = await getBulletin({ fresh: true });
 
         await channel.send(messagePayload);
         logger.success('✅ Bulletin météo envoyé avec succès !');
@@ -131,25 +105,38 @@ async function sendMeteo() {
 }
 client.once(Events.ClientReady, (c) => {
     logger.success(`🚀 Bot connecté : ${c.user.tag}`);
+    if (!c.guilds.cache.has(GUILD_ID)) logGuildAccessHelp();
+    // Invitations reçues pendant que le bot était éteint : GuildCreate n'est pas
+    // émis pour les serveurs déjà présents au démarrage, on les vérifie ici.
+    c.guilds.cache.forEach(leaveIfUnauthorized);
 
     // Statut initial + rotation toutes les 10 minutes
     rotateStatus();
     setInterval(rotateStatus, 10 * 60 * 1000);
 
-    // Bulletin automatique à 07h45
-    cron.schedule('45 7 * * *', () => {
+    // Bulletin automatique quotidien (heure de Paris)
+    const SEND_HOUR = 7, SEND_MINUTE = 45;
+    cron.schedule(`${SEND_MINUTE} ${SEND_HOUR} * * *`, () => {
         logger.info('⏰ Cron déclenché – envoi de la météo...');
         sendMeteo();
     }, { timezone: 'Europe/Paris' });
 
-    logger.success('✅ Cron planifié à 07h45 (Europe/Paris)');
+    const hhmm = `${String(SEND_HOUR).padStart(2, '0')}h${String(SEND_MINUTE).padStart(2, '0')}`;
+    logger.success(`✅ Cron planifié à ${hhmm} (Europe/Paris)`);
 });
 
-client.on(Events.GuildCreate, (guild) => {
-    if (guild.id !== GUILD_ID) {
-        logger.warn(`⚠️ Serveur non autorisé : ${guild.id} — expulsion.`);
-        guild.leave();
+// Le bot ne doit être présent que sur GUILD_ID.
+async function leaveIfUnauthorized(guild) {
+    if (guild.id === GUILD_ID) return;
+    logger.warn(`⚠️ Serveur non autorisé : ${guild.id} — le bot le quitte.`);
+    try {
+        await guild.leave();
+    } catch (err) {
+        logger.error(`❌ Impossible de quitter le serveur ${guild.id} : ${err.message}`);
     }
-});
+}
+
+// Invitation pendant que le bot tourne.
+client.on(Events.GuildCreate, leaveIfUnauthorized);
 
 client.login(TOKEN);
