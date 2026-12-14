@@ -1,16 +1,13 @@
-// map/projection.js
-// Zone affichée et conversion (lat, lon) → pixels.
-// Projection équirectangulaire corrigée par cos(latitude moyenne) :
-// simple, et sans déformation visible à l'échelle de la France.
+// Zone affichée et conversion latitude/longitude en pixels
 
 'use strict';
 
 const BOUNDS = { lonMin: -5.6, lonMax: 10.0, latMin: 41.2, latMax: 51.4 };
 
-const WIDTH = 900; // largeur de l'image (la hauteur en découle)
+const WIDTH = 900; // largeur de l'image en pixels
 
 const COS_LAT = Math.cos(((BOUNDS.latMin + BOUNDS.latMax) / 2) * Math.PI / 180);
-const SCALE   = WIDTH / ((BOUNDS.lonMax - BOUNDS.lonMin) * COS_LAT); // pixels par degré de latitude
+const SCALE   = WIDTH / ((BOUNDS.lonMax - BOUNDS.lonMin) * COS_LAT);
 const MAP_H   = Math.round((BOUNDS.latMax - BOUNDS.latMin) * SCALE);
 const HEIGHT  = MAP_H;
 

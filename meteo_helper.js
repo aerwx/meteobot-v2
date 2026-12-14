@@ -1,5 +1,4 @@
-// meteo_helper.js
-// Données météo (Open-Meteo), détection des alertes et carte du jour.
+// Températures des villes (Open-Meteo), alertes et carte du jour
 
 const fs   = require('fs');
 const path = require('path');
@@ -7,10 +6,7 @@ const { getWithRetry } = require('./http_retry');
 const logger = require('./logger');
 const { generateWeatherMap } = require('./map_helper');
 
-// ─── Villes à afficher ───────────────────────────────────────────────────────
-// Liste lue dans cities.json (perso, non versionné) ; à défaut, cities.example.json.
-// Pour suivre vos villes : copiez cities.example.json en cities.json et modifiez-le.
-// Vérifie la forme de la liste (données externes : jamais supposées valides).
+// Vérifie la liste des villes
 function isValidCityList(list) {
     return Array.isArray(list) && list.length > 0 && list.every(c =>
         typeof c?.name === 'string' && c.name.trim() !== ''
@@ -18,6 +14,7 @@ function isValidCityList(list) {
         && Number.isFinite(c.lon) && c.lon >= -180 && c.lon <= 180);
 }
 
+// Villes lues dans cities.json, sinon cities.example.json
 function loadCities() {
     const own  = path.join(__dirname, 'cities.json');
     const file = fs.existsSync(own) ? own : path.join(__dirname, 'cities.example.json');
@@ -33,7 +30,7 @@ function loadCities() {
 
 const CITIES = loadCities();
 
-// ─── Traduction des codes météo WMO ─────────────────────────────────────────
+// Codes météo WMO
 const WEATHER_CODES = {
     0:  'Ciel dégagé ☀️',
     1:  'Peu nuageux 🌤️',
@@ -62,7 +59,7 @@ function describeWeatherCode(code) {
     return WEATHER_CODES[code] ?? 'Conditions inconnues';
 }
 
-// ─── Détection des alertes météo ─────────────────────────────────────────────
+// Alertes météo
 const ALERT_THRESHOLDS = {
     canicule:     35,
     chaleur:      30,
@@ -93,9 +90,8 @@ function detectAlerts(temps) {
     return alerts;
 }
 
-// ─── Récupération des températures ───────────────────────────────────────────
 async function fetchTemperatures() {
-    // Une seule requête multi-villes (moins d'appels = moins d'exposition aux 429/503).
+    // Une seule requête pour toutes les villes
     const url =
         `https://api.open-meteo.com/v1/forecast` +
         `?latitude=${CITIES.map(c => c.lat).join(',')}` +
@@ -125,12 +121,10 @@ async function fetchTemperatures() {
     });
 }
 
-// Crédits de la carte (exigés par les licences), affichés sous l'image dans Discord.
+// Crédits affichés sous la carte
 const MAP_CREDIT = 'Carte générée par le bot · prévision de 14h · données Open-Meteo.com (CC BY 4.0) · fond Natural Earth, IGN';
 
-// ─── Carte du jour ────────────────────────────────────────────────────────────
-// Dessine la carte des villes avec map_helper.js (node-canvas).
-// Retourne null en cas d'échec : le bulletin part alors sans image.
+// Carte du jour, ou null en cas d'échec
 async function fetchWeatherMap(tempsData = []) {
     if (tempsData.length === 0) return null;
     try {

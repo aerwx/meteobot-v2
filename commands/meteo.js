@@ -1,17 +1,15 @@
-// commands/meteo.js
-// Commande slash /meteo — renvoie le même bulletin que l'envoi automatique.
-// Anti-abus : délai par utilisateur + bulletin en cache (voir bulletin.js).
+// Commande /meteo, avec un délai par utilisateur
 
 const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { getBulletin } = require('../bulletin');
 const logger = require('../logger');
 
 const COOLDOWN_MS = 60 * 1000;
-const lastUse = new Map(); // userId → horodatage de la dernière utilisation
+const lastUse = new Map(); // dernière utilisation par utilisateur
 
-// Retourne le nombre de secondes restantes, ou 0 si l'utilisateur peut relancer.
+// Secondes restantes avant de pouvoir relancer (0 = autorisé)
 function cooldownLeft(userId, now = Date.now()) {
-    for (const [id, t] of lastUse) if (now - t >= COOLDOWN_MS) lastUse.delete(id); // purge
+    for (const [id, t] of lastUse) if (now - t >= COOLDOWN_MS) lastUse.delete(id);
     const last = lastUse.get(userId);
     return last ? Math.ceil((COOLDOWN_MS - (now - last)) / 1000) : 0;
 }

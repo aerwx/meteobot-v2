@@ -1,5 +1,4 @@
-// Bulletin : cache, une seule génération pour des appels simultanés, délai /meteo.
-// Les appels réseau (Open-Meteo, Gemini) et le dessin de la carte sont simulés.
+// Cache du bulletin et délai de /meteo (réseau simulé)
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

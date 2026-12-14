@@ -1,8 +1,4 @@
-// map_helper.js
-// Carte météo de France générée avec node-canvas :
-//   fond Natural Earth → ciel (soleil, nuages, pluie : grille Open-Meteo)
-//   → vent → villes suivies avec leur température. Image « carte seule » :
-//   titre, date et crédits sont dans le message Discord.
+// Assemble la carte : fond, ciel, vent, puis les villes
 
 'use strict';
 
@@ -13,10 +9,10 @@ const layers = require('./map/layers');
 const { drawSky } = require('./map/clouds');
 const logger = require('./logger');
 
-const DOT_R   = 4;  // point marquant la position exacte de la ville
-const LABEL_H = 22; // hauteur des étiquettes « Ville | 12° »
+const DOT_R   = 4;  // rayon du point de chaque ville
+const LABEL_H = 22; // hauteur des étiquettes
 
-// ─── Couleur selon température ────────────────────────────────────────────────
+// Couleur selon température
 const TEMP_SCALE = [
     [0,  '#1a6bcc'], [5,  '#4d9eee'], [10, '#7dcfef'], [15, '#9fe3b0'],
     [20, '#d4ef80'], [25, '#f5e642'], [30, '#f5a623'], [35, '#e05a00'],
@@ -26,12 +22,11 @@ function tempToColor(t) {
     return step ? step[1] : '#c0392b';
 }
 
-// ─── Placement des étiquettes sans chevauchement ──────────────────────────────
 function _overlaps(a, b) {
     return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
-// Essaie plusieurs positions autour du point ; garde la première libre.
+// Place l'étiquette à la première position libre autour du point
 function placeLabel(x, y, w, h, taken) {
     const R = DOT_R + 5;
     const candidates = [
@@ -48,14 +43,13 @@ function placeLabel(x, y, w, h, taken) {
     return free ?? candidates[0];
 }
 
-// ─── Villes ───────────────────────────────────────────────────────────────────
-// Calcule positions et étiquettes (sans dessiner) pour que le vent puisse les éviter.
+// Villes
+// Calcule les positions des étiquettes (sans dessiner)
 function layoutCities(ctx, tempsData) {
     const cities = tempsData
         .filter(t => t.lat != null && t.lon != null)
         .map(t => ({ ...t, ...project(t.lat, t.lon) }));
 
-    // Les points des villes sont réservés avant de placer la moindre étiquette.
     const taken = cities.map(c => ({ x: c.x - DOT_R - 2, y: c.y - DOT_R - 2, w: DOT_R * 2 + 4, h: DOT_R * 2 + 4 }));
 
     for (const c of cities) {
@@ -80,7 +74,7 @@ function _roundRect(ctx, x, y, w, h, r) {
     ctx.closePath();
 }
 
-// Étiquette en deux parties : nom (blanc) | température (couleur selon la valeur).
+// Étiquette « Ville | température »
 function drawCities(ctx, cities) {
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
@@ -124,9 +118,7 @@ function drawCities(ctx, cities) {
     }
 }
 
-// ─── Génération de la carte ───────────────────────────────────────────────────
-// Si la grille Open-Meteo est indisponible, la carte est produite sans les
-// couches nuages / pluie / vent (fond + villes uniquement).
+// Sans grille météo, la carte sort sans nuages ni vent
 async function generateWeatherMap(tempsData) {
     const canvas = createCanvas(W, H);
     const ctx = canvas.getContext('2d');

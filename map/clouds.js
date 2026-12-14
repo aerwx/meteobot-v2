@@ -1,7 +1,4 @@
-// map/clouds.js
-// Couche « ciel » de la carte : soleil, nuages en relief, rideaux de pluie,
-// pictogrammes de pluie et isolignes de rafales. Calcul pixel par pixel à partir
-// de la grille Open-Meteo (couverture basse / moyenne / haute, précipitations).
+// Ciel de la carte : soleil, nuages, pluie et zones de rafales, pixel par pixel
 
 'use strict';
 
@@ -13,7 +10,7 @@ const { traceFrance } = require('./layers');
 const SKY = {
     sun:       [246, 188, 36],   // éclaircies
     sunDeep:   [238, 166, 20],
-    // Dégradé des nuages, du plus clair (sommets) au plus sombre (nuages bas épais).
+    // Dégradé des nuages, du plus clair au plus sombre
     cloudRamp: [
         [0.00, [250, 250, 252]],
         [0.30, [216, 218, 226]],
@@ -27,7 +24,7 @@ const SKY = {
     contour:   'rgba(30, 32, 38, 0.85)',
 };
 
-// ─── Bruit fractal déterministe (même texture d'un jour à l'autre, pas de flicker) ──
+// Bruit fractal (texture des nuages)
 function hash(x, y) {
     let h = (x * 374761393 + y * 668265263) | 0;
     h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -45,7 +42,7 @@ function fbm(x, y, octaves = 5) {
     for (let o = 0; o < octaves; o++) {
         sum += amp * valueNoise(x * freq, y * freq);
         norm += amp; amp *= 0.5; freq *= 2.03;
-        // rotation de ~37° entre octaves : efface l'aspect « pixels carrés » du bruit
+        // rotation entre octaves pour éviter un aspect carré
         const nx = x * 0.8 - y * 0.6 + 17.3, ny = x * 0.6 + y * 0.8 + 9.1;
         x = nx; y = ny;
     }
@@ -54,16 +51,14 @@ function fbm(x, y, octaves = 5) {
 
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-// Convertit le bruit (≈ gaussien autour de 0.5) en rang ≈ uniforme 0..1 :
-// « u < couverture » donne alors une surface nuageuse proportionnelle à la couverture.
+// Ramène le bruit entre 0 et 1 de façon uniforme
 const toRank = n => 1 / (1 + Math.exp(-(n - 0.5) / 0.045));
 
-// Les bancs nuageux sont étirés horizontalement (≈ 2,2:1), comme sur une
-// image satellite : X compressé, Y inchangé.
+// Nuages étirés à l'horizontale
 const ANISO = 2.0;
-// Texture de couverture : décide OÙ sont les nuages (grandes masses + bourgeons).
+// Où sont les nuages
 const coverTex = (X, Y) => fbm(X / 26, Y / 26, 4) * 0.6 + fbm(X / 9 + 31, Y / 9 + 7, 3) * 0.4;
-// Texture d'ombrage : décide la TEINTE (blanc → gris-bleu), indépendante de la couverture.
+// Teinte des nuages
 const shadeTex = (X, Y) => fbm(X / 11 + 50, Y / 11 + 80, 4) * 0.7 + fbm(X / 4 + 3, Y / 4 + 61, 3) * 0.3;
 
 function rampColor(ramp, t) {
@@ -85,8 +80,7 @@ function skyPixel(i, j, w) {
     const precip = sampleGrid(w, lat, lon, 'precip');
     const X = i / ANISO, Y = j;
 
-    // Couverture totale ; la pluie implique un ciel bouché. Plafond à 96 % :
-    // quelques éclaircies restent visibles même sous un ciel couvert.
+    // Couverture nuageuse (plafonnée pour garder quelques éclaircies)
     const rain  = clamp01((precip - 0.05) / 1.5);
     const thick = Math.min(0.96, Math.max(total, rain > 0 ? 0.95 : 0));
 
@@ -94,24 +88,24 @@ function skyPixel(i, j, w) {
     const alpha = smooth(clamp01((thick - (1 - u)) / 0.12)); // bord doux des nuages
     const depth = clamp01((u - (1 - thick)) / 0.4);          // 0 au bord, 1 au cœur
 
-    // Fond : soleil, légèrement marbré.
+    // Fond ensoleillé
     let rgb = mix(SKY.sun, SKY.sunDeep, clamp01((fbm(X / 6 + 5, Y / 6 + 9, 3) - 0.4) * 2.2));
 
-    // Voile de nuages hauts : traînées claires horizontales.
+    // Voile de nuages hauts
     const streak = fbm(X / 30, Y / 5 + 40, 4);
     rgb = mix(rgb, SKY.veil, clamp01(high * (streak - 0.3) * 1.4) * (1 - alpha));
 
     if (alpha > 0) {
-        // Teinte : bruit d'ombrage + nuages bas plus sombres + cœur des masses plus dense.
+        // Teinte : plus sombre pour les nuages bas
         const t = clamp01(0.40 + (shadeTex(X, Y) - 0.5) * 2.4 + (low - 0.5) * 0.35 + depth * 0.15 - (1 - depth) * 0.12);
         let c = rampColor(SKY.cloudRamp, t);
-        // Fines stries horizontales (aspect stratiforme).
+        // Fines stries horizontales
         const st = (fbm(i / 140 + 9, j / 2.2 + 3, 2) - 0.5) * 14;
         c = [c[0] + st, c[1] + st, c[2] + st];
         rgb = mix(rgb, c, alpha);
     }
 
-    // Rideaux de pluie : stries diagonales grises.
+    // Pluie : stries diagonales
     if (rain > 0) {
         const s = fbm((i + j) / 3.5, (i - j) / 45 + 13, 3);
         rgb = mix(rgb, SKY.rain, clamp01(rain * 0.9 + 0.15) * clamp01((s - 0.42) * 3.2));
@@ -119,7 +113,7 @@ function skyPixel(i, j, w) {
     return rgb;
 }
 
-// Pictogrammes « /// » espacés irrégulièrement dans les zones pluvieuses.
+// Symboles « /// » dans les zones de pluie
 function drawRainGlyphs(ctx, grid) {
     const STEP = 58;
     ctx.strokeStyle = SKY.glyph;
@@ -144,8 +138,7 @@ function drawRainGlyphs(ctx, grid) {
     }
 }
 
-// ─── Isolignes (marching squares sur une grille fine) ─────────────────────────
-// Trace la courbe où `field` vaut `level` : délimite les zones de vent fort.
+// Isoligne (marching squares) : contour des zones de vent fort
 function drawIsoline(ctx, grid, field, level) {
     const S = 6;
     const cols = Math.ceil(WIDTH / S) + 1, rows = Math.ceil(MAP_H / S) + 1;
@@ -180,7 +173,7 @@ function drawIsoline(ctx, grid, field, level) {
     ctx.stroke();
 }
 
-const GUST_CONTOUR = 50; // km/h : limite des zones de rafales tracée sur la carte
+const GUST_CONTOUR = 50; // km/h
 
 function drawSky(ctx, grid) {
     const w = WIDTH, h = MAP_H;

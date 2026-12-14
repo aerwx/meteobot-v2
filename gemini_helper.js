@@ -1,10 +1,9 @@
-// gemini_helper.js
-// Pour modifier le comportement de l'IA, modifie SYSTEM_PROMPT et USER_PROMPT_TEMPLATE.
+// Message du jour rédigé par Gemini (ton réglable via les deux prompts)
 
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const logger = require('./logger');
 
-// ─── Prompt système ──────────────────────────────────────────────────────────
+// Prompt système
 const SYSTEM_PROMPT = `
 Tu es MétéoBot, un bot qui publie un bulletin météo quotidien sur Discord.
 Ton style : celui d'un présentateur météo — clair, précis, posé, agréable à lire.
@@ -18,7 +17,7 @@ Règles absolues :
 - Tu restes sobre : au plus un emoji dans l'intro, aucune exagération ni blague.
 `.trim();
 
-// ─── Template du prompt utilisateur ─────────────────────────────────────────
+// Template du prompt utilisateur
 const USER_PROMPT_TEMPLATE = `
 Voici les données météo du jour pour plusieurs villes françaises :
 
@@ -65,7 +64,7 @@ Exemples selon la météo :
 Adapte précisément à la météo fournie. Si plusieurs situations coexistent, combine les conseils les plus pertinents.
 `.trim();
 
-// ─── Appel Gemini ────────────────────────────────────────────────────────────
+// Appel Gemini
 async function generateMeteoMessage(tempsData, alerts = []) {
     const dataStr = tempsData
         .map(t => `${t.name} : actuellement ${t.current}°C, max ${t.max}°C, min ${t.min}°C — ${t.description}`)
@@ -79,9 +78,7 @@ async function generateMeteoMessage(tempsData, alerts = []) {
         .replace('{{DATA}}', dataStr)
         .replace('{{ALERTS}}', alertsStr);
 
-    // Modèles à essayer dans l'ordre. Les alias "-latest" suivent automatiquement
-    // les nouvelles versions (les versions figées comme gemini-2.0-flash finissent
-    // retirées et renvoient 404) ; gemini-3.5-flash-lite sert de filet de sécurité.
+    // Modèles essayés dans l'ordre si le précédent échoue
     const GEMINI_TIMEOUT_MS = 20000;
     const models = [
         'gemini-flash-lite-latest',
@@ -95,7 +92,7 @@ async function generateMeteoMessage(tempsData, alerts = []) {
         try {
             const model = genAI.getGenerativeModel(
                 { model: modelName, systemInstruction: SYSTEM_PROMPT },
-                { timeout: GEMINI_TIMEOUT_MS }, // sans délai max, un modèle surchargé peut bloquer le bulletin
+                { timeout: GEMINI_TIMEOUT_MS },
             );
             const result = await model.generateContent(userPrompt);
             logger.info(`✅ Gemini OK avec le modèle : ${modelName}`);
@@ -105,7 +102,7 @@ async function generateMeteoMessage(tempsData, alerts = []) {
         }
     }
 
-    // Fallback si tous les modèles échouent (quota dépassé etc.)
+    // Message de secours si tous les modèles échouent
     logger.warn('⚠️ Tous les modèles Gemini ont échoué, utilisation du message de secours.');
     // Codes WMO : 51-67 bruine/pluie, 80-82 averses, 95-99 orage.
     const codes    = tempsData.map(t => t.weathercode);

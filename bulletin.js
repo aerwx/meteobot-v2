@@ -1,11 +1,4 @@
-// bulletin.js
-// Construit le bulletin météo (texte + carte) utilisé par l'envoi automatique
-// et par la commande /meteo.
-//
-// Protection contre l'abus de /meteo : le bulletin est gardé en mémoire
-// CACHE_TTL_MS, et si une génération est déjà en cours, les demandes suivantes
-// attendent son résultat au lieu d'en lancer une autre (Gemini + Open-Meteo +
-// dessin de la carte, ~1 s de calcul bloquant).
+// Bulletin météo (texte + carte), avec cache pour éviter les abus de /meteo
 
 'use strict';
 
@@ -17,7 +10,7 @@ const logger = require('./logger');
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
 let cached   = null; // { expires, content, mapBuffer }
-let inFlight = null; // Promise du bulletin en cours de génération
+let inFlight = null; // génération en cours, partagée entre les appels
 
 async function generate() {
     const temps  = await fetchTemperatures();
@@ -41,11 +34,7 @@ async function generate() {
     return { content, mapBuffer };
 }
 
-/**
- * Retourne le payload Discord du bulletin ({ content, files? }).
- * @param {object} [opts]
- * @param {boolean} [opts.fresh=false] ignore le cache (bulletin programmé)
- */
+// Retourne le message Discord ; fresh: true ignore le cache
 async function getBulletin({ fresh = false } = {}) {
     if (!fresh && cached && cached.expires > Date.now()) return toPayload(cached);
 
@@ -57,7 +46,7 @@ async function getBulletin({ fresh = false } = {}) {
     return toPayload(await inFlight);
 }
 
-// Un AttachmentBuilder neuf à chaque envoi (le Buffer, lui, est partagé).
+// Nouvelle pièce jointe à chaque envoi
 function toPayload({ content, mapBuffer }) {
     const payload = { content, allowedMentions: { parse: [] } };
     if (mapBuffer) payload.files = [new AttachmentBuilder(mapBuffer, { name: 'carte-meteo.png' })];

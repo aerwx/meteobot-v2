@@ -1,6 +1,4 @@
-// logger.js
-// Gestion des logs : console + fichier logs/bot-YYYY-MM-DD.log
-// Les fichiers de plus de 7 jours sont supprimés automatiquement.
+// Logs dans la console et dans logs/bot-AAAA-MM-JJ.log (gardés 7 jours)
 
 const fs   = require('fs');
 const path = require('path');
@@ -8,10 +6,9 @@ const path = require('path');
 const LOG_DIR      = path.join(__dirname, 'logs');
 const MAX_LOG_DAYS = 7;
 
-// Crée le dossier logs/ s'il n'existe pas
 if (!fs.existsSync(LOG_DIR)) fs.mkdirSync(LOG_DIR);
 
-// ─── Nettoyage des vieux logs ────────────────────────────────────────────────
+// Supprime les logs de plus de 7 jours
 function cleanOldLogs() {
     const files = fs.readdirSync(LOG_DIR);
     const cutoff = Date.now() - MAX_LOG_DAYS * 24 * 60 * 60 * 1000;
@@ -26,7 +23,6 @@ function cleanOldLogs() {
     }
 }
 
-// ─── Écriture dans le fichier du jour ────────────────────────────────────────
 function getLogPath() {
     const d = new Date();
     const date = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -39,7 +35,6 @@ function writeToFile(level, message) {
     fs.appendFileSync(getLogPath(), line, 'utf8');
 }
 
-// ─── API publique ─────────────────────────────────────────────────────────────
 const logger = {
     info(msg) {
         console.log(msg);

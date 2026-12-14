@@ -1,6 +1,4 @@
-// map/layers.js
-// Couches de la carte : fond géographique, contour de la France, vent.
-// (Le ciel — soleil, nuages, pluie — est dans clouds.js.)
+// Fond de carte, départements et flèches de vent
 
 'use strict';
 
@@ -12,13 +10,13 @@ const COLORS = {
     sea:        '#79abea',
     neighbours: '#e3ecf9',
     border:     '#c3d2e6',
-    franceLand: '#ece6d2', // visible seulement sur la carte simplifiée (sans grille)
+    franceLand: '#ece6d2', // carte sans météo
     franceEdge: '#3b3f4a',
     deptEdge:   'rgba(30, 33, 42, 0.6)',
     arrow:      '#e3141c',
 };
 
-// ─── Fond géographique ───────────────────────────────────────────────────────
+// Fond géographique
 let basemap = null;
 function loadBasemap() {
     if (!basemap) {
@@ -41,7 +39,7 @@ function tracePolygons(ctx, polygons) {
     }
 }
 
-// Trace le contour de la France sans le remplir (pour fill, stroke ou clip).
+// Contour de la France (sans remplissage)
 function traceFrance(ctx) {
     tracePolygons(ctx, loadBasemap().france);
 }
@@ -63,11 +61,10 @@ function drawBase(ctx) {
     ctx.fill('evenodd');
 }
 
-// Limites des départements : traits fins, limités au territoire (le littoral
-// est déjà tracé par drawFranceOutline, à partir de Natural Earth).
+// Limites des départements
 function drawDepartements(ctx) {
     const { departements } = loadBasemap();
-    if (!departements) return; // basemap.json antérieur : pas de départements
+    if (!departements) return;
     ctx.save();
     traceFrance(ctx);
     ctx.clip('evenodd');
@@ -86,11 +83,11 @@ function drawFranceOutline(ctx) {
     ctx.stroke();
 }
 
-// ─── Vent ────────────────────────────────────────────────────────────────────
-const GUST_MIN    = 40;  // km/h : seules les rafales notables sont affichées
-const GUST_STRONG = 60;  // km/h : flèche agrandie
+// Vent
+const GUST_MIN    = 40;  // km/h, rafales affichées
+const GUST_STRONG = 60;  // km/h, flèche agrandie
 
-// Flèche rouge (plus grande au-delà de GUST_STRONG), orientée dans le sens où souffle le vent (la direction météo indique d'où il vient).
+// Flèche dans le sens du vent, avec la valeur des rafales
 function drawArrow(ctx, x, y, dirDeg, gusts, showLabel = true) {
     const a = (dirDeg + 180) * Math.PI / 180; // 0° = vers le nord
     const len = gusts >= GUST_STRONG ? 24 : 20;
@@ -124,8 +121,7 @@ function drawArrow(ctx, x, y, dirDeg, gusts, showLabel = true) {
     }
 }
 
-// Une flèche tous les 1,5° (un point de grille sur deux) sur la France et ses
-// côtes, là où les rafales atteignent GUST_MIN ; les zones à éviter (villes et leurs étiquettes) sont passées dans `avoid`.
+// Flèches sur la France et ses côtes, en évitant les étiquettes des villes
 function drawWind(ctx, grid, avoid = []) {
     const inFrance = (x, y) => { traceFrance(ctx); return ctx.isPointInPath(x, y, 'evenodd'); };
     const nearFrance = (x, y) => [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]]

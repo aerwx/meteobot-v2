@@ -1,6 +1,4 @@
-// http_retry.js
-// GET HTTP avec réessais automatiques (backoff exponentiel) pour les erreurs
-// temporaires : 429 (quota), 5xx (serveur indisponible), timeout, coupure réseau.
+// Requête GET avec réessais sur les erreurs temporaires (429, 5xx, réseau)
 
 'use strict';
 
@@ -17,14 +15,7 @@ function isRetryable(err) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-/**
- * @param {string} url
- * @param {object} [opts]
- * @param {number} [opts.timeout=10000]  timeout par tentative (ms)
- * @param {number} [opts.retries=3]      nombre de réessais après le premier échec
- * @param {number} [opts.baseDelay=2000] délai initial, doublé à chaque essai (ms)
- * @param {string} [opts.label='HTTP']   nom affiché dans les logs
- */
+// Le délai d'attente double à chaque nouvel essai
 async function getWithRetry(url, { timeout = 10000, retries = 3, baseDelay = 2000, label = 'HTTP' } = {}) {
     for (let attempt = 0; ; attempt++) {
         try {

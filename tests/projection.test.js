@@ -1,4 +1,4 @@
-// Projection : (lat, lon) → pixels → (lat, lon) doit revenir au point de départ.
+// Conversion latitude/longitude ↔ pixels
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { BOUNDS, WIDTH, HEIGHT, project, unproject } = require('../map/projection');

@@ -1,6 +1,4 @@
-// map/weather_grid.js
-// Récupère une grille de prévisions Open-Meteo sur toute la zone de la carte
-// (nuages, pluie, vent, rafales) pour une heure donnée, puis l'interpole.
+// Grille de prévisions Open-Meteo sur la zone de la carte
 
 'use strict';
 
@@ -10,16 +8,16 @@ const { getWithRetry } = require('../http_retry');
 const logger = require('../logger');
 const { BOUNDS } = require('./projection');
 
-const STEP        = 0.75;  // pas de la grille en degrés (~280 points : reste sous les quotas gratuits)
-const BATCH_SIZE  = 100;   // points par requête (limite la longueur d'URL)
+const STEP        = 0.75;  // pas de la grille en degrés
+const BATCH_SIZE  = 100;   // points par requête
 const CACHE_TTL   = 60 * 60 * 1000;
-const TARGET_HOUR = 14;    // heure de la prévision affichée (après-midi)
+const TARGET_HOUR = 14;    // heure de la prévision affichée
 
 const HOURLY_VARS = [
     'cloud_cover', 'cloud_cover_low', 'cloud_cover_mid', 'cloud_cover_high', 'precipitation',
     'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m'];
 
-// Cache mémoire + disque : un redémarrage du bot ne retélécharge pas la grille.
+// Cache en mémoire et sur disque
 const CACHE_FILE = path.join(__dirname, '..', '.cache', 'weather-grid.json');
 let cache = null; // { key, expires, grid }
 
@@ -27,7 +25,7 @@ function readDiskCache() {
     try {
         return JSON.parse(fs.readFileSync(CACHE_FILE, 'utf8'));
     } catch {
-        return null; // pas de cache ou cache illisible : on retélécharge
+        return null;
     }
 }
 
@@ -56,9 +54,9 @@ async function fetchBatch(points) {
     return Array.isArray(res.data) ? res.data : [res.data];
 }
 
-// Retourne { lats, lons, hour, cells[i][j] } où cells[i][j] = valeurs au point (lats[i], lons[j]).
+// Télécharge la grille (ou la lit dans le cache)
 async function fetchWeatherGrid(hour = TARGET_HOUR) {
-    const key = `v2-${new Date().toDateString()}-${hour}`; // v2 : bump si HOURLY_VARS change
+    const key = `v2-${new Date().toDateString()}-${hour}`; // changer v2 si HOURLY_VARS change
     if (!cache) cache = readDiskCache();
     if (cache && cache.key === key && cache.expires > Date.now()) return cache.grid;
 
@@ -97,7 +95,7 @@ async function fetchWeatherGrid(hour = TARGET_HOUR) {
     return grid;
 }
 
-// Interpolation bilinéaire d'un champ numérique au point (lat, lon).
+// Valeur interpolée en un point
 function sampleGrid(grid, lat, lon, field) {
     const { lats, lons, cells } = grid;
     const fi = Math.max(0, Math.min(lats.length - 1.0001, (lat - lats[0]) / STEP));

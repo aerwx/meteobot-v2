@@ -1,11 +1,4 @@
-// scripts/build-basemap.js
-// Génère data/basemap.json : contours de la France et des pays voisins,
-// découpés sur la zone de la carte, à partir de Natural Earth (domaine public,
-// via le paquet world-atlas), plus les limites des départements
-// (data/sources/departements.geojson : france-geojson de Grégoire David,
-// d'après IGN ADMIN EXPRESS, Licence Ouverte Etalab).
-// À relancer seulement pour changer la zone ou les sources :
-//     npm run build:basemap
+// Génère data/basemap.json (Natural Earth + départements IGN) : npm run build:basemap
 
 'use strict';
 
@@ -17,9 +10,9 @@ const { BOUNDS }  = require('../map/projection');
 const SOURCE = require.resolve('world-atlas/countries-10m.json');
 const DEPTS_SOURCE = path.join(__dirname, '..', 'data', 'sources', 'departements.geojson');
 const OUTPUT = path.join(__dirname, '..', 'data', 'basemap.json');
-const FRANCE_ID = '250';      // code ISO 3166-1 numérique
-const MARGIN    = 1.5;        // degrés gardés autour de la zone visible
-const MIN_STEP  = 0.015;      // simplification : écart minimal entre deux points (° ; ~1 px à cette échelle)
+const FRANCE_ID = '250';      // code ISO de la France
+const MARGIN    = 1.5;        // marge en degrés
+const MIN_STEP  = 0.015;      // écart minimal entre deux points
 
 const box = {
     lonMin: BOUNDS.lonMin - MARGIN, lonMax: BOUNDS.lonMax + MARGIN,
@@ -48,7 +41,7 @@ function simplify(ring) {
     return out.length >= 4 ? out : null;
 }
 
-// Liste des polygones (tableaux d'anneaux) d'un pays, limités à la zone.
+// Polygones d'un pays situés dans la zone
 function polygonsInBox(geometry) {
     const polys = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
     return polys

@@ -1,4 +1,3 @@
-// index.js
 require('dotenv').config();
 const { Client, GatewayIntentBits, Events, REST, Routes, ActivityType, MessageFlags } = require('discord.js');
 const cron   = require('node-cron');
@@ -12,8 +11,7 @@ const CHANNEL_ID = process.env.CHANNEL_ID;
 const GUILD_ID   = process.env.GUILD_ID;
 const CLIENT_ID  = process.env.CLIENT_ID;
 
-// Seul l'intent Guilds est nécessaire : le bot ne lit aucun message
-// (moindre privilège : pas d'intent privilégié MessageContent).
+// Le bot ne lit aucun message : l'intent Guilds suffit
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 const STATUSES = [
@@ -106,8 +104,7 @@ async function sendMeteo() {
 client.once(Events.ClientReady, (c) => {
     logger.success(`🚀 Bot connecté : ${c.user.tag}`);
     if (!c.guilds.cache.has(GUILD_ID)) logGuildAccessHelp();
-    // Invitations reçues pendant que le bot était éteint : GuildCreate n'est pas
-    // émis pour les serveurs déjà présents au démarrage, on les vérifie ici.
+    // Quitte les serveurs rejoints pendant que le bot était éteint
     c.guilds.cache.forEach(leaveIfUnauthorized);
 
     // Statut initial + rotation toutes les 10 minutes
