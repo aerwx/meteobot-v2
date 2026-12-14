@@ -135,8 +135,6 @@ sudo apt install -y nodejs
 node -v   # v18 ou plus
 ```
 
-> ⚠️ Évitez `sudo apt install nodejs` seul : la version fournie par Debian/Ubuntu est souvent trop ancienne.
-
 ### 2. Créer le bot Discord
 
 1. Sur le [Discord Developer Portal](https://discord.com/developers/applications) : **New Application**.
