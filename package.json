@@ -1,6 +1,6 @@
 {
   "name": "bot-meteo-discord",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "description": "Bot Discord qui publie chaque matin un bulletin météo (Open-Meteo) avec un message et des conseils rédigés par Google Gemini.",
   "main": "index.js",
   "scripts": {
